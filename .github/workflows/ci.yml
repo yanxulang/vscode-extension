@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   extension:
+    name: 扩展构建与单元测试
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
@@ -20,3 +21,38 @@ jobs:
       - run: npm ci
       - run: npm run vscode:prepublish
       - run: npm run package
+
+  toolchain-smoke:
+    name: 真实言序 LSP / 格式化 / DAP 与标准库快照冒烟
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: 下载并校验官方言序稳定发行二进制
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          target="x86_64-unknown-linux-gnu"
+          release_dir="$RUNNER_TEMP/yanxu-bin"
+          mkdir -p "$release_dir"
+          tag="$(gh release list -R yanxulang/yanxu --exclude-drafts --exclude-pre-releases -L 20 --json tagName,isLatest --jq '([.[] | select(.isLatest)][0] // .[0]).tagName')"
+          test -n "$tag"
+          gh release download "$tag" -R yanxulang/yanxu \
+            -p "yanxu-$target.tar.gz" \
+            -p "yanxu-$target.sha256" \
+            -D "$release_dir"
+          (cd "$release_dir" && sha256sum -c "yanxu-$target.sha256")
+          tar -xzf "$release_dir/yanxu-$target.tar.gz" -C "$release_dir"
+          chmod +x "$release_dir/yanxu"
+          "$release_dir/yanxu" --version
+          echo "YANXU_BIN=$release_dir/yanxu" >> "$GITHUB_ENV"
+      - name: 校验内置标准库快照与真实 CLI 一致性
+        run: node scripts/update-standard-library.js --check "$YANXU_BIN"
+      - name: 运行真实 LSP、格式化与 DAP 端到端冒烟
+        run: node --test tests/real-toolchain-smoke.test.js

@@ -116,8 +116,24 @@ const standardLibrary = JSON.parse(fs.readFileSync(path.join(root, "resources/st
 if (!Array.isArray(standardLibrary.modules) || standardLibrary.modules.length !== 25) {
   throw new Error("内置标准库索引不完整");
 }
-if (standardLibrary.coreVersion !== "1.1.7") {
-  throw new Error(`内置标准库索引对应 ${standardLibrary.coreVersion || "未知"}，预期言序 1.1.7`);
+const coreVersion = String(standardLibrary.coreVersion || "");
+const versionMatch = /^(\d+)\.(\d+)\.(\d+)$/.exec(coreVersion);
+if (!versionMatch) {
+  throw new Error(`内置标准库索引版本号无效：${coreVersion || "未知"}`);
+}
+const [, major, minor, patch] = versionMatch.map(Number);
+if (major < 1 || (major === 1 && minor < 1) || (major === 1 && minor === 1 && patch < 7)) {
+  throw new Error(`内置标准库索引对应 ${coreVersion}，不得低于言序 1.1.7`);
+}
+for (const mod of standardLibrary.modules) {
+  if (!mod.name || !Array.isArray(mod.members)) {
+    throw new Error(`内置标准库模块结构无效：${JSON.stringify(mod)}`);
+  }
+  for (const member of mod.members) {
+    if (!member.name || typeof member.signature !== "string" || !Array.isArray(member.errors)) {
+      throw new Error(`内置标准库成员结构无效：${mod.name}.${member.name || "未知"}`);
+    }
+  }
 }
 for (const moduleName of ["进程", "资源"]) {
   if (!standardLibrary.modules.some(({ name }) => name === moduleName)) {
