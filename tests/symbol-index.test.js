@@ -199,3 +199,66 @@ test("嵌套函数可以补全外层闭包参数但不会泄漏到其他函数",
   assert.equal(other.includes("甲"), false);
   assert.equal(other.includes("乙"), false);
 });
+
+test("支持具名成员导入、多层公开重导出门面、别名类成员补全与导入链接", () => {
+  const { importLinkRanges } = require("../import-links");
+  const index = new SymbolIndex(standardLibrary);
+  const buttonUri = "file:///workspace/controls/button.yx";
+  const facadeUri = "file:///workspace/index.yx";
+  const appUri = "file:///workspace/app.yx";
+
+  index.updateDocument(
+    buttonUri,
+    `公 类 按钮 则
+    公 域 标题：文；
+    公 法 点击（）：空 则
+    终
+终
+公 类 标签 则
+    公 域 文字：文；
+终
+`,
+    "/workspace/controls/button.yx",
+  );
+  index.updateDocument(
+    facadeUri,
+    `公 引「./controls/button.yx」取 按钮 为 主按钮，标签；\n`,
+    "/workspace/index.yx",
+  );
+  index.setImportTarget(facadeUri, "./controls/button.yx", buttonUri);
+
+  const appSource = `引「./index.yx」取 主按钮 为 提交按钮，标签；
+定 实：提交按钮 为 提交按钮（）；
+实.点击（）；
+`;
+  index.updateDocument(appUri, appSource, "/workspace/app.yx");
+  index.setImportTarget(appUri, "./index.yx", facadeUri);
+
+  // 1. 门面模块导出成员透明穿透多层重导出
+  const facadeExports = index.moduleMembers(index.getDocument(facadeUri)).map(({ name }) => name).sort();
+  assert.deepEqual(facadeExports, ["主按钮", "标签"]);
+
+  // 2. 具名成员导入的跳转定义穿透门面直达 controls/button.yx
+  const def = index.definitions(appUri, "提交按钮", "", 1);
+  assert.equal(def.length, 1);
+  assert.equal(def[0].uri, buttonUri);
+  assert.equal(def[0].kind, "class");
+
+  // 3. 通过别名导入的类实例支持成员补全
+  const instanceMembers = index.membersForQualifier(appUri, "实", 2).map(({ name }) => name);
+  assert.ok(instanceMembers.includes("标题"));
+  assert.ok(instanceMembers.includes("点击"));
+
+  // 4. 引「./index.yx」取 离线成员补全返回门面重导出符号
+  const takeCompletions = index.memberImportCompletions(appUri, "./index.yx").map(({ name }) => name).sort();
+  assert.deepEqual(takeCompletions, ["主按钮", "标签"]);
+
+  // 5. 具名成员导入也生成可点击的模块路径链接
+  const parsedApp = parseDocument(appSource, appUri, "/workspace/app.yx");
+  const links = importLinkRanges(
+    appSource,
+    parsedApp.imports.map((item) => ({ ...item, target: facadeUri })),
+  );
+  assert.equal(links.length, 1);
+  assert.equal(appSource.split("\n")[0].slice(links[0].start, links[0].end), "./index.yx");
+});

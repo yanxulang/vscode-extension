@@ -277,3 +277,125 @@ test("真实 DAP 调试服务：入口暂停、堆栈检查与继续运行输出
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test("真实多文件 OOP 门面 LSP 与可选工作区符号/VM 调试冒烟", { skip: skipReason }, async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "yanxu-vscode-m4-"));
+  const controlsDir = path.join(tmpDir, "controls");
+  fs.mkdirSync(controlsDir, { recursive: true });
+  const buttonFile = path.join(controlsDir, "button.yx");
+  const facadeFile = path.join(tmpDir, "index.yx");
+  const appFile = path.join(tmpDir, "app.yx");
+
+  fs.writeFileSync(
+    buttonFile,
+    "公 类 按钮 则\n    公 域 标题：文 为「确定」；\n    公 法 读标题（）：文 则 归 此.标题；终\n终\n",
+    "utf8",
+  );
+  fs.writeFileSync(
+    facadeFile,
+    "公 引「controls/button.yx」取 按钮 为 主按钮；\n",
+    "utf8",
+  );
+  const appSource = [
+    "引「index.yx」取 主按钮；",
+    "定 实：主按钮 为 主按钮（）；",
+    "言 实.读标题（）；",
+    "",
+  ].join("\n");
+  fs.writeFileSync(appFile, appSource, "utf8");
+
+  const appUri = pathToFileURL(appFile).toString();
+  const buttonUri = pathToFileURL(fs.realpathSync(buttonFile)).toString();
+  const lsp = spawn(YANXU_BIN, ["语言服务"], { cwd: tmpDir, stdio: ["pipe", "pipe", "pipe"] });
+  const rpc = createFramedRpc(lsp);
+  try {
+    rpc.send({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: {
+        processId: process.pid,
+        rootUri: pathToFileURL(tmpDir).toString(),
+        capabilities: {},
+      },
+    });
+    const init = await rpc.waitFor((m) => m.id === 1);
+    const supportsWorkspaceSymbol = Boolean(init.result?.capabilities?.workspaceSymbolProvider);
+
+    rpc.send({ jsonrpc: "2.0", method: "initialized", params: {} });
+    rpc.send({
+      jsonrpc: "2.0",
+      method: "textDocument/didOpen",
+      params: {
+        textDocument: { uri: appUri, languageId: "yanxu", version: 1, text: appSource },
+      },
+    });
+    const diag = await rpc.waitFor(
+      (m) => m.method === "textDocument/publishDiagnostics" && m.params?.uri === appUri,
+    );
+    assert.equal(diag.params.diagnostics.length, 0, "多文件 OOP 门面导入不应报错");
+
+    if (supportsWorkspaceSymbol) {
+      rpc.send({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "workspace/symbol",
+        params: { query: "按钮" },
+      });
+      const ws = await rpc.waitFor((m) => m.id === 2);
+      assert.ok(
+        Array.isArray(ws.result) && ws.result.some((s) => s.name === "按钮"),
+        `workspace/symbol 应返回按钮声明：${JSON.stringify(ws.result)}`,
+      );
+
+      const useCol = appSource.split("\n")[1].indexOf("主按钮（）");
+      rpc.send({
+        jsonrpc: "2.0",
+        id: 3,
+        method: "textDocument/definition",
+        params: { textDocument: { uri: appUri }, position: { line: 1, character: useCol } },
+      });
+      const def = await rpc.waitFor((m) => m.id === 3);
+      assert.equal(def.result?.uri, buttonUri, "具名导入成员跳转定义应直达 controls/button.yx");
+    }
+
+    rpc.send({ jsonrpc: "2.0", id: 4, method: "shutdown", params: null });
+    await rpc.waitFor((m) => m.id === 4);
+    rpc.send({ jsonrpc: "2.0", method: "exit" });
+    assert.equal(await waitForExit(lsp), 0);
+
+    // 若当前 CLI 支持 VM 运行时调试，一并验证 VM DAP 冒烟
+    const dap = spawn(YANXU_BIN, ["调试服务"], { cwd: tmpDir, stdio: ["pipe", "pipe", "pipe"] });
+    const dapRpc = createFramedRpc(dap);
+    try {
+      dapRpc.send({ seq: 1, type: "request", command: "initialize", arguments: { adapterID: "yanxu" } });
+      await dapRpc.waitFor((m) => m.type === "response" && m.command === "initialize");
+      dapRpc.send({
+        seq: 2,
+        type: "request",
+        command: "launch",
+        arguments: { program: appFile, runtime: "vm", stopOnEntry: true },
+      });
+      const launch = await dapRpc.waitFor((m) => m.type === "response" && m.command === "launch");
+      assert.equal(launch.success, true);
+      dapRpc.send({ seq: 3, type: "request", command: "configurationDone" });
+      const stopped = await dapRpc.waitFor((m) => m.type === "event" && m.event === "stopped");
+      assert.equal(stopped.body?.reason, "entry");
+      dapRpc.send({ seq: 4, type: "request", command: "continue", arguments: { threadId: 1 } });
+      let out = "";
+      while (true) {
+        const msg = await dapRpc.next(8000);
+        if (msg.type === "event" && msg.event === "output") out += String(msg.body?.output || "");
+        if (msg.type === "event" && msg.event === "terminated") break;
+      }
+      assert.match(out, /确定/);
+      dapRpc.send({ seq: 5, type: "request", command: "disconnect" });
+      await dapRpc.waitFor((m) => m.type === "response" && m.command === "disconnect");
+    } finally {
+      if (dap.exitCode === null) dap.kill();
+    }
+  } finally {
+    if (lsp.exitCode === null) lsp.kill();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

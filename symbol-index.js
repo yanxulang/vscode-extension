@@ -153,7 +153,7 @@ function parseDocument(text, uri, fsPath = "") {
     };
     let match;
 
-    match = line.match(new RegExp(`^\\s*(公\\s+)?引\\s*[「\"]([^」\"]+)[」\"]\\s*为\\s*(${IDENTIFIER})`));
+    match = line.match(new RegExp(`^\\s*(公\\s+)?引\\s*[「“"]([^」”"]+)[」”"]\\s*[为作]\\s*(${IDENTIFIER})`));
     if (match) {
       const alias = match[3];
       const symbol = add(line, match, {
@@ -166,6 +166,9 @@ function parseDocument(text, uri, fsPath = "") {
       imports.push({
         source: match[2],
         alias,
+        kind: "namespace",
+        exported: Boolean(match[1]),
+        members: [],
         standard: match[2].startsWith("标准:"),
         moduleName: match[2].startsWith("标准:") ? match[2].slice(3) : "",
         uri,
@@ -174,6 +177,52 @@ function parseDocument(text, uri, fsPath = "") {
         symbol,
         resolvedUri: "",
       });
+      continue;
+    }
+
+    match = line.match(/^\s*(公\s+)?引\s*[「“"]([^」”"]+)[」”"]\s*取\s+([^；;#/]+?)(?:\s*[；;]|$)/);
+    if (match) {
+      const exported = Boolean(match[1]);
+      const source = match[2];
+      const rawMembers = match[3];
+      const members = [];
+      let searchFrom = line.indexOf("取", match.index || 0) + 1;
+      for (const part of rawMembers.split(/[，,]/)) {
+        const cleaned = part.trim();
+        if (!cleaned) continue;
+        const memberMatch = cleaned.match(new RegExp(`^(${IDENTIFIER})(?:\\s*[为作]\\s*(${IDENTIFIER}))?$`));
+        if (!memberMatch) continue;
+        const name = memberMatch[1];
+        const alias = memberMatch[2] || name;
+        const namePos = Math.max(0, line.indexOf(name, searchFrom));
+        const aliasPos = memberMatch[2]
+          ? Math.max(namePos + name.length, line.indexOf(alias, namePos + name.length))
+          : namePos;
+        searchFrom = aliasPos + alias.length;
+        members.push({
+          name,
+          alias,
+          character: aliasPos,
+          endCharacter: aliasPos + alias.length,
+          nameCharacter: namePos,
+          nameEndCharacter: namePos + name.length,
+        });
+      }
+      imports.push({
+        source,
+        alias: "",
+        kind: "members",
+        exported,
+        members,
+        standard: source.startsWith("标准:"),
+        moduleName: source.startsWith("标准:") ? source.slice(3) : "",
+        uri,
+        line: lineNumber,
+        character: Math.max(0, line.indexOf(source, match.index || 0)),
+        symbol: undefined,
+        resolvedUri: "",
+      });
+      documentation = [];
       continue;
     }
 
@@ -414,12 +463,96 @@ class SymbolIndex {
     return [...this.standardModules.values()].map((document) => document.symbols[0]);
   }
 
-  moduleMembers(document) {
+  moduleMembers(document, seen = new Set()) {
+    if (!document || seen.has(document.uri)) return [];
+    seen.add(document.uri);
+    const byName = new Map();
+    for (const symbol of document.symbols) {
+      if (isTopLevel(symbol) && symbol.exported && symbol.kind !== "module") {
+        byName.set(symbol.name, symbol);
+      }
+    }
+    for (const item of document.imports || []) {
+      if (item.kind !== "members" || !item.exported) continue;
+      const targetMembers = this.targetExportedMembers(item, seen);
+      for (const member of item.members || []) {
+        const resolved = targetMembers.find((candidate) => candidate.name === member.name);
+        if (!resolved) continue;
+        byName.set(
+          member.alias,
+          member.alias === resolved.name
+            ? resolved
+            : createSymbol({ ...resolved, name: member.alias, canonicalName: resolved.canonicalName || resolved.name }),
+        );
+      }
+    }
+    return [...byName.values()];
+  }
+
+  targetExportedMembers(importItem, seen = new Set()) {
+    if (!importItem) return [];
+    if (importItem.standard) {
+      const standard = this.standardModules.get(importItem.moduleName);
+      return standard ? standard.symbols.slice(1) : [];
+    }
+    const target = this.documents.get(importItem.resolvedUri);
+    return target ? this.moduleMembers(target, new Set(seen)) : [];
+  }
+
+  importedMemberSymbols(documentUri) {
+    const document = this.documents.get(documentUri);
     if (!document) return [];
-    return document.symbols.filter((symbol) => isTopLevel(symbol) && symbol.exported && symbol.kind !== "module");
+    const result = [];
+    for (const item of document.imports || []) {
+      if (item.kind !== "members") continue;
+      const targetMembers = this.targetExportedMembers(item, new Set([documentUri]));
+      for (const member of item.members || []) {
+        const resolved = targetMembers.find((candidate) => candidate.name === member.name);
+        if (!resolved) continue;
+        result.push(
+          member.alias === resolved.name
+            ? resolved
+            : createSymbol({ ...resolved, name: member.alias, canonicalName: resolved.canonicalName || resolved.name }),
+        );
+      }
+    }
+    return result;
+  }
+
+  memberImportCompletions(documentUri, source) {
+    const document = this.documents.get(documentUri);
+    if (!document || !source) return [];
+    if (source.startsWith("标准:")) {
+      const standard = this.standardModules.get(source.slice(3));
+      return standard ? standard.symbols.slice(1) : [];
+    }
+    const matched = (document.imports || []).find((item) => item.source === source && item.resolvedUri);
+    if (matched) {
+      return this.moduleMembers(this.documents.get(matched.resolvedUri), new Set([documentUri]));
+    }
+    if (document.fsPath) {
+      for (const candidate of resolveImportCandidates(document.fsPath, source)) {
+        const found = [...this.documents.values()].find((doc) => doc.fsPath === candidate);
+        if (found) return this.moduleMembers(found, new Set([documentUri]));
+      }
+    }
+    return [];
   }
 
   findClass(name, preferredUri = "") {
+    if (preferredUri) {
+      const imported = this.importedMemberSymbols(preferredUri).find(
+        (symbol) => (symbol.kind === "class" || symbol.kind === "interface") && symbol.name === name,
+      );
+      if (imported) {
+        const canonicalName = imported.canonicalName || imported.name;
+        const targetDoc = this.getDocument(imported.uri);
+        const canonical = targetDoc?.symbols.find(
+          (symbol) => (symbol.kind === "class" || symbol.kind === "interface") && symbol.name === canonicalName,
+        );
+        return canonical || imported;
+      }
+    }
     const candidates = this.allSymbols(false).filter(
       (symbol) => (symbol.kind === "class" || symbol.kind === "interface") && symbol.name === name,
     );
@@ -456,7 +589,7 @@ class SymbolIndex {
   membersForQualifier(documentUri, qualifier, line = Number.MAX_SAFE_INTEGER) {
     const document = this.documents.get(documentUri);
     if (!document) return [];
-    const imported = document.imports.find((item) => item.alias === qualifier);
+    const imported = document.imports.find((item) => item.alias && item.alias === qualifier);
     if (imported) {
       if (imported.standard) {
         const standard = this.standardModules.get(imported.moduleName);
@@ -487,7 +620,10 @@ class SymbolIndex {
       result.push(...visibleDocumentSymbols(document, line));
     }
     if (document) {
-      for (const item of document.imports) result.push(item.symbol);
+      for (const item of document.imports) {
+        if (item.symbol) result.push(item.symbol);
+      }
+      result.push(...this.importedMemberSymbols(documentUri));
     }
     for (const candidate of this.documents.values()) {
       if (candidate.uri === documentUri) continue;
@@ -502,7 +638,7 @@ class SymbolIndex {
     if (qualifier) {
       return this.membersForQualifier(documentUri, qualifier, line).filter((symbol) => symbol.name === name);
     }
-    const imported = document.imports.find((item) => item.alias === name);
+    const imported = document.imports.find((item) => item.alias && item.alias === name);
     if (imported) {
       if (imported.standard) {
         const target = this.standardModules.get(imported.moduleName);
@@ -513,6 +649,10 @@ class SymbolIndex {
     }
     const local = this.findVisibleSymbol(documentUri, name, line);
     if (local) return [local];
+    const memberImported = this.importedMemberSymbols(documentUri).filter(
+      (symbol) => symbol.name === name || symbol.canonicalName === name,
+    );
+    if (memberImported.length) return memberImported;
     return this.allSymbols(false).filter(
       (symbol) => symbol.name === name && symbol.exported && isTopLevel(symbol),
     );

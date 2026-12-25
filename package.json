@@ -2,7 +2,7 @@
   "name": "yanxu-language",
   "displayName": "言序语言",
   "description": "言序编辑器：语言服务、运行与调试、规格测试、包工程和 REPL。",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "publisher": "yanxulang",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -101,6 +101,12 @@
                 "type": "boolean",
                 "description": "是否在第一条语句执行前暂停。",
                 "default": false
+              },
+              "runtime": {
+                "type": "string",
+                "enum": ["interpreter", "vm"],
+                "description": "选择调试运行时：interpreter（默认树解释器）或 vm（字节码虚拟机）。",
+                "default": "interpreter"
               }
             }
           }
@@ -119,6 +125,14 @@
             "name": "调试当前言序文卷并在入口暂停",
             "program": "${file}",
             "stopOnEntry": true
+          },
+          {
+            "type": "yanxu",
+            "request": "launch",
+            "name": "调试当前言序文卷（字节码 VM）",
+            "program": "${file}",
+            "stopOnEntry": false,
+            "runtime": "vm"
           }
         ]
       }
