@@ -4,6 +4,7 @@
   "scopeName": "source.yanxu",
   "patterns": [
     { "include": "#comments" },
+    { "include": "#imports" },
     { "include": "#strings" },
     { "include": "#numbers" },
     { "include": "#declarations" },
@@ -21,6 +22,29 @@
       "patterns": [
         { "name": "comment.line.number-sign.yanxu", "match": "#.*$" },
         { "name": "comment.line.double-slash.yanxu", "match": "//.*$" }
+      ]
+    },
+    "imports": {
+      "patterns": [
+        {
+          "begin": "(?<![\\p{L}\\p{N}_])(?:(公)(\\s+))?(引)(?=\\s*[「“\"])",
+          "beginCaptures": {
+            "1": { "name": "keyword.control.yanxu" },
+            "3": { "name": "keyword.control.import.yanxu" }
+          },
+          "end": "[；;]|$",
+          "endCaptures": {
+            "0": { "name": "punctuation.yanxu" }
+          },
+          "patterns": [
+            { "include": "#strings" },
+            {
+              "name": "keyword.control.import.yanxu",
+              "match": "(?<![\\p{L}\\p{N}_])(?:取|为|作)(?![\\p{L}\\p{N}_])"
+            },
+            { "include": "#punctuation" }
+          ]
+        }
       ]
     },
     "strings": {

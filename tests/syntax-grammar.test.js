@@ -79,6 +79,41 @@ test("言序语法覆盖真实词法类别和围栏别名", async () => {
         ["source.yanxu", "variable.other.readwrite.yanxu"],
       );
     }
+
+    // 上下文关键字“取”：在具名成员导入与公开重导出中为导入关键字，在方法名/变量名中保持普通标识符语义
+    const memberImportFixture = [
+      "公 引「./控件/按钮.yx」取 按钮，复选框 为 勾选框；",
+      "引「./模型.yx」取 订单 作 业务订单；",
+      "类 盒子 则",
+      "    法 取（键：文）：数 则",
+      "        定 取：数 为 1；",
+      "        归 取；",
+      "    终",
+      "终",
+    ].join("\n");
+    const memberResult = highlighter.codeToTokens(memberImportFixture, {
+      lang: "yanxu",
+      theme: "github-light",
+      includeExplanation: true,
+    });
+    const lineScopes = (lineIndex) => explainedScopes([memberResult.tokens[lineIndex]]);
+    const importLine0 = lineScopes(0);
+    assert.ok(importLine0.get("公")?.includes("keyword.control.yanxu"));
+    assert.ok(importLine0.get("引")?.includes("keyword.control.import.yanxu"));
+    assert.ok(importLine0.get("取")?.includes("keyword.control.import.yanxu"));
+    assert.ok(importLine0.get("为")?.includes("keyword.control.import.yanxu"));
+
+    const importLine1 = lineScopes(1);
+    assert.ok(importLine1.get("取")?.includes("keyword.control.import.yanxu"));
+    assert.ok(importLine1.get("作")?.includes("keyword.control.import.yanxu"));
+
+    const methodLine = lineScopes(3);
+    assert.ok(methodLine.get("取")?.includes("entity.name.function.yanxu"));
+    assert.equal(methodLine.get("取")?.includes("keyword.control.import.yanxu"), false);
+
+    const varLine = lineScopes(4);
+    assert.ok(varLine.get("取")?.includes("variable.other.readwrite.yanxu"));
+    assert.equal(varLine.get("取")?.includes("keyword.control.import.yanxu"), false);
   } finally {
     highlighter.dispose();
   }

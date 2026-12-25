@@ -18,6 +18,10 @@ function indexedInsertText(symbol) {
 function indexedCompletionSymbols(index, document, position) {
   if (!index) return [];
   const linePrefix = document.lineAt(position.line).text.slice(0, position.character);
+  const takeMatch = linePrefix.match(/引\s*[「“"]([^」”"]+)[」”"]\s*取\s+([^；;]*)$/);
+  if (takeMatch && !/[为作]\s*[^\s，,]*$/.test(takeMatch[2])) {
+    return index.memberImportCompletions(document.uri.toString(), takeMatch[1]);
+  }
   const memberMatch = linePrefix.match(/([^\s（）()【】\[\]{}，,:：.；;"“”「」]+)\s*\.\s*[^\s（）()【】\[\]{}，,:：.；;"“”「」]*$/);
   if (/标准\s*[:：][^」”"]*$/.test(linePrefix)) return index.standardModuleSymbols();
   if (memberMatch) return index.membersForQualifier(document.uri.toString(), memberMatch[1], position.line);

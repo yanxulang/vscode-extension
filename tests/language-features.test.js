@@ -54,4 +54,5 @@ test("悬停词典包含文档和函数签名", () => {
   assert.match(lookupLanguageSymbol("是").documentation, /类型/);
   assert.match(lookupLanguageSymbol("套接字").documentation, /TCP\/UDP/);
   assert.match(lookupLanguageSymbol("字节串").documentation, /二进制/);
+  assert.match(lookupLanguageSymbol("取").documentation, /具名导入|重导出/);
 });

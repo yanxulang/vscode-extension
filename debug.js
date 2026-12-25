@@ -1,14 +1,18 @@
 const vscode = require("vscode");
 const { activeFile, ensureTrusted, executablePath } = require("./runtime");
 
-function launchConfig(program, stopOnEntry) {
-  return {
+function launchConfig(program, stopOnEntry, runtime = "interpreter") {
+  const config = {
     type: "yanxu",
     request: "launch",
-    name: stopOnEntry ? "调试当前言序文卷并在入口暂停" : "调试当前言序文卷",
+    name: runtime === "vm"
+      ? "调试当前言序文卷（字节码 VM）"
+      : (stopOnEntry ? "调试当前言序文卷并在入口暂停" : "调试当前言序文卷"),
     program,
     stopOnEntry
   };
+  if (runtime && runtime !== "interpreter") config.runtime = runtime;
+  return config;
 }
 
 async function startDebugging() {
@@ -23,7 +27,11 @@ function registerDebug(context) {
   context.subscriptions.push(
     vscode.debug.registerDebugConfigurationProvider("yanxu", {
       provideDebugConfigurations() {
-        return [launchConfig("${file}", false), launchConfig("${file}", true)];
+        return [
+          launchConfig("${file}", false),
+          launchConfig("${file}", true),
+          launchConfig("${file}", false, "vm")
+        ];
       },
       resolveDebugConfiguration(_folder, config) {
         if (!config.type && !config.request && !config.name) {
@@ -37,6 +45,7 @@ function registerDebug(context) {
         config.type ||= "yanxu";
         config.request ||= "launch";
         if (typeof config.stopOnEntry !== "boolean") config.stopOnEntry = false;
+        if (config.runtime !== "vm" && config.runtime !== "interpreter") delete config.runtime;
         return config;
       }
     }),
