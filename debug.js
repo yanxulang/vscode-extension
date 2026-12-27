@@ -1,17 +1,17 @@
 const vscode = require("vscode");
 const { activeFile, ensureTrusted, executablePath } = require("./runtime");
 
-function launchConfig(program, stopOnEntry, runtime = "interpreter") {
+function launchConfig(program, stopOnEntry, runtime = "vm") {
   const config = {
     type: "yanxu",
     request: "launch",
-    name: runtime === "vm"
-      ? "调试当前言序文卷（字节码 VM）"
+    name: runtime === "interpreter"
+      ? "调试当前言序文卷（树解释器兼容模式）"
       : (stopOnEntry ? "调试当前言序文卷并在入口暂停" : "调试当前言序文卷"),
     program,
-    stopOnEntry
+    stopOnEntry,
+    runtime
   };
-  if (runtime && runtime !== "interpreter") config.runtime = runtime;
   return config;
 }
 
@@ -28,14 +28,14 @@ function registerDebug(context) {
     vscode.debug.registerDebugConfigurationProvider("yanxu", {
       provideDebugConfigurations() {
         return [
-          launchConfig("${file}", false),
-          launchConfig("${file}", true),
-          launchConfig("${file}", false, "vm")
+          launchConfig("${file}", false, "vm"),
+          launchConfig("${file}", true, "vm"),
+          launchConfig("${file}", false, "interpreter")
         ];
       },
       resolveDebugConfiguration(_folder, config) {
         if (!config.type && !config.request && !config.name) {
-          Object.assign(config, launchConfig("${file}", false));
+          Object.assign(config, launchConfig("${file}", false, "vm"));
         }
         if (!config.program) {
           const editor = vscode.window.activeTextEditor;
@@ -45,7 +45,12 @@ function registerDebug(context) {
         config.type ||= "yanxu";
         config.request ||= "launch";
         if (typeof config.stopOnEntry !== "boolean") config.stopOnEntry = false;
-        if (config.runtime !== "vm" && config.runtime !== "interpreter") delete config.runtime;
+        if (config.runtime !== "vm" && config.runtime !== "interpreter") config.runtime = "vm";
+        if (config.args !== undefined && !Array.isArray(config.args)) delete config.args;
+        if (config.cwd !== undefined && typeof config.cwd !== "string") delete config.cwd;
+        if (config.usePackagePermissions !== undefined && typeof config.usePackagePermissions !== "boolean") {
+          delete config.usePackagePermissions;
+        }
         return config;
       }
     }),

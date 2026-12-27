@@ -2,7 +2,7 @@
   "name": "yanxu-language",
   "displayName": "言序语言",
   "description": "言序编辑器：语言服务、运行与调试、规格测试、包工程和 REPL。",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "publisher": "yanxulang",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -104,9 +104,24 @@
               },
               "runtime": {
                 "type": "string",
-                "enum": ["interpreter", "vm"],
-                "description": "选择调试运行时：interpreter（默认树解释器）或 vm（字节码虚拟机）。",
-                "default": "interpreter"
+                "enum": ["vm", "interpreter"],
+                "description": "选择调试运行时：vm（默认字节码虚拟机）或 interpreter（树解释器兼容模式）。",
+                "default": "vm"
+              },
+              "args": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "传递给被调试言序程序的命令行参数（对应 标准:环境.参数()）。",
+                "default": []
+              },
+              "cwd": {
+                "type": "string",
+                "description": "调试运行时的工作目录；省略时使用被调试文卷所在目录。"
+              },
+              "usePackagePermissions": {
+                "type": "boolean",
+                "description": "是否自动应用所在包的 言序.toml 声明权限。",
+                "default": true
               }
             }
           }
@@ -117,22 +132,24 @@
             "request": "launch",
             "name": "调试当前言序文卷",
             "program": "${file}",
-            "stopOnEntry": false
+            "stopOnEntry": false,
+            "runtime": "vm"
           },
           {
             "type": "yanxu",
             "request": "launch",
             "name": "调试当前言序文卷并在入口暂停",
             "program": "${file}",
-            "stopOnEntry": true
+            "stopOnEntry": true,
+            "runtime": "vm"
           },
           {
             "type": "yanxu",
             "request": "launch",
-            "name": "调试当前言序文卷（字节码 VM）",
+            "name": "调试当前言序文卷（树解释器兼容模式）",
             "program": "${file}",
             "stopOnEntry": false,
-            "runtime": "vm"
+            "runtime": "interpreter"
           }
         ]
       }
