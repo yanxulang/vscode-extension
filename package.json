@@ -64,15 +64,15 @@
     "package": "vsce package"
   },
   "dependencies": {
-    "pinyin-pro": "^3.28.1",
+    "pinyin-pro": "^3.29.5",
     "vscode-languageclient": "^9.0.1"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
-    "@types/vscode": "1.85.0",
+    "@types/vscode": "1.150.0",
     "@vscode/vsce": "^3.6.0",
-    "esbuild": "^0.25.0",
-    "shiki": "^4.3.1",
+    "esbuild": "^0.28.2",
+    "shiki": "^4.8.2",
     "typescript": "^5.9.3"
   },
   "contributes": {
