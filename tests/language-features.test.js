@@ -4,24 +4,25 @@ const {
   completionEntries,
   lookupLanguageSymbol,
   signatureAt
-} = require("../language-features");
+} = require("../out/language-features");
 
-test("普通位置提供关键字、类型与内建函数补全", () => {
+test("普通位置提供关键字、类型与内建函数补全（含 2.0 语法）", () => {
   const labels = completionEntries("令 结果 为 ").map(({ label }) => label);
-  assert.ok(labels.includes("若"));
-  assert.ok(labels.includes("数"));
-  assert.ok(labels.includes("长度"));
-  assert.ok(labels.includes("候"));
-  assert.ok(labels.includes("任务"));
-  assert.ok(labels.includes("并候"));
-  assert.ok(labels.includes("父"));
-  assert.ok(labels.includes("是"));
-  assert.ok(labels.includes("字节串"));
+  for (const expected of [
+    "若", "否则若", "或若", "跳出", "继续", "终了", "枚", "匹", "案", "插", "整除",
+    "整", "浮", "数", "只读列", "可遍", "长度", "转整", "转浮", "候", "任务", "并候", "父", "是", "字节串"
+  ]) {
+    assert.ok(labels.includes(expected), `缺少补全项：${expected}`);
+  }
 });
 
-test("类型标注位置只提供类型补全", () => {
+test("类型标注位置只提供类型补全（含 2.0 数值与协变视图类型）", () => {
   const entries = completionEntries("令 名称：");
   assert.ok(entries.some(({ label }) => label === "文"));
+  assert.ok(entries.some(({ label }) => label === "整"));
+  assert.ok(entries.some(({ label }) => label === "浮"));
+  assert.ok(entries.some(({ label }) => label === "只读列"));
+  assert.ok(entries.some(({ label }) => label === "可遍"));
   assert.ok(entries.every(({ kind }) => kind === "type"));
 });
 
@@ -55,4 +56,6 @@ test("悬停词典包含文档和函数签名", () => {
   assert.match(lookupLanguageSymbol("套接字").documentation, /TCP\/UDP/);
   assert.match(lookupLanguageSymbol("字节串").documentation, /二进制/);
   assert.match(lookupLanguageSymbol("取").documentation, /具名导入|重导出/);
+  assert.match(lookupLanguageSymbol("枚").documentation, /枚举/);
+  assert.match(lookupLanguageSymbol("只读列").documentation, /协变/);
 });

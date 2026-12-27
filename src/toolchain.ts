@@ -1,24 +1,32 @@
-const vscode = require("vscode");
-const { runProcess } = require("./process-run");
-const { configuration, executablePath } = require("./runtime");
-const { parseVersionReport } = require("./version-report");
+import * as vscode from "vscode";
+import { runProcess } from "./process-run";
+import { configuration, executablePath } from "./runtime";
+import { parseVersionReport } from "./version-report";
 
-function registerToolchain(context) {
+export interface ToolchainController {
+  refresh(): Promise<void>;
+  showStatus(): void;
+}
+
+export function registerToolchain(context: vscode.ExtensionContext): ToolchainController {
   const output = vscode.window.createOutputChannel("言序工具链");
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
   let lastReport = "";
 
-  function showStatus() {
+  function showStatus(): void {
     const editorIsYanxu = vscode.window.activeTextEditor?.document.languageId === "yanxu";
     if (editorIsYanxu || status.text.includes("未找到")) status.show();
     else status.hide();
   }
 
-  async function refresh() {
+  async function refresh(): Promise<void> {
     const command = executablePath();
     const result = await runProcess(command, ["版本", "--json"], { timeout: 8000 });
     const version = parseVersionReport(result.stdout);
-    lastReport = [`$ ${command} 版本 --json`, result.stdout || result.stderr || result.error || "没有输出"].join("\n");
+    lastReport = [
+      `$ ${command} 版本 --json`,
+      result.stdout || result.stderr || result.error || "没有输出"
+    ].join("\n");
     if (version) {
       status.text = `言序 ${version.version}`;
       status.tooltip = "点击查看言序工具链";
@@ -31,11 +39,14 @@ function registerToolchain(context) {
     showStatus();
   }
 
-  async function selectExecutable() {
-    const picked = await vscode.window.showQuickPick([
-      { label: "从 PATH 使用 yanxu", description: "yanxu", target: "yanxu" },
-      { label: "选择可执行文件…", description: "浏览本机程序", target: "" }
-    ], { title: "选择言序程序" });
+  async function selectExecutable(): Promise<void> {
+    const picked = await vscode.window.showQuickPick(
+      [
+        { label: "从 PATH 使用 yanxu", description: "yanxu", target: "yanxu" },
+        { label: "选择可执行文件…", description: "浏览本机程序", target: "" }
+      ],
+      { title: "选择言序程序" }
+    );
     if (!picked) return;
     let target = picked.target;
     if (!target) {
@@ -61,10 +72,10 @@ function registerToolchain(context) {
       output.show();
     }),
     vscode.commands.registerCommand("yanxu.selectExecutable", selectExecutable),
-    vscode.commands.registerCommand("yanxu.openDocs", () => vscode.env.openExternal(vscode.Uri.parse("https://docs.yanxu.dev/")))
+    vscode.commands.registerCommand("yanxu.openDocs", () =>
+      vscode.env.openExternal(vscode.Uri.parse("https://docs.yanxu.dev/"))
+    )
   );
 
   return { refresh, showStatus };
 }
-
-module.exports = { registerToolchain };

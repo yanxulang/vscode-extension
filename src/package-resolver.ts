@@ -1,17 +1,37 @@
-const crypto = require("node:crypto");
-const fs = require("node:fs/promises");
-const os = require("node:os");
-const path = require("node:path");
-const { fileURLToPath } = require("node:url");
+import * as crypto from "node:crypto";
+import * as fs from "node:fs/promises";
+import * as os from "node:os";
+import * as path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const MANIFEST_NAME = "言序.toml";
 const LOCK_NAME = "言序.lock";
 
-async function exists(file) {
-  return fs.stat(file).then((stat) => stat.isFile()).catch(() => false);
+export interface LockedPackage {
+  id?: string;
+  name: string;
+  version?: string;
+  source: string;
+  revision?: string;
+  checksum?: string;
+  entry: string;
+  dependencies: Record<string, string>;
+  exports: Record<string, string>;
 }
 
-async function findUp(start, name) {
+export interface LockDocument {
+  rootDependencies: Record<string, string>;
+  packages: LockedPackage[];
+}
+
+async function exists(file: string): Promise<boolean> {
+  return fs
+    .stat(file)
+    .then((stat) => stat.isFile())
+    .catch(() => false);
+}
+
+async function findUp(start: string, name: string): Promise<string | undefined> {
   let directory = path.resolve(start);
   while (true) {
     const candidate = path.join(directory, name);
@@ -22,13 +42,15 @@ async function findUp(start, name) {
   }
 }
 
-function parseScalar(value) {
-  const match = String(value || "").trim().match(/^(?:"((?:\\.|[^"])*)"|'([^']*)')/);
+function parseScalar(value: string | undefined): string {
+  const match = String(value || "")
+    .trim()
+    .match(/^(?:"((?:\\.|[^"])*)"|'([^']*)')/);
   return match ? (match[1] ?? match[2]).replace(/\\"/g, '"').replace(/\\\\/g, "\\") : "";
 }
 
-function parseAssignments(text) {
-  const result = {};
+function parseAssignments(text: string): Record<string, string> {
+  const result: Record<string, string> = {};
   for (const line of String(text || "").split(/\r?\n/)) {
     const match = line.match(/^\s*["']?([^="']+?)["']?\s*=\s*(.+)$/);
     if (match) result[match[1].trim()] = parseScalar(match[2]);
@@ -36,8 +58,8 @@ function parseAssignments(text) {
   return result;
 }
 
-function tableAssignments(text, tableName) {
-  const result = {};
+function tableAssignments(text: string, tableName: string): Record<string, string> {
+  const result: Record<string, string> = {};
   let current = "";
   for (const line of String(text || "").split(/\r?\n/)) {
     const heading = line.match(/^\s*\[([^\]]+)\]\s*$/);
@@ -51,44 +73,61 @@ function tableAssignments(text, tableName) {
   return result;
 }
 
-function parseLockDocument(text) {
+export function parseLockDocument(text: string): LockDocument {
   const source = String(text || "");
   const [header, ...blocks] = source.split(/^\s*\[\[package\]\]\s*$/m);
   const rootDependencies = tableAssignments(header, "root_dependencies");
-  const packages = blocks.map((block) => {
-    const result = { dependencies: {}, exports: {} };
-    let section = "package";
+  const packages: LockedPackage[] = [];
+
+  for (const block of blocks) {
+    const result: Partial<LockedPackage> & {
+      dependencies: Record<string, string>;
+      exports: Record<string, string>;
+    } = { dependencies: {}, exports: {} };
+    let section: "package" | "dependencies" | "exports" = "package";
     for (const line of block.split(/\r?\n/)) {
       const heading = line.match(/^\s*\[package\.(dependencies|exports)\]\s*$/);
       if (heading) {
-        section = heading[1];
+        section = heading[1] as "dependencies" | "exports";
         continue;
       }
       const assignment = line.match(/^\s*["']?([^="']+?)["']?\s*=\s*(.+)$/);
       if (!assignment) continue;
       const key = assignment[1].trim();
       const value = parseScalar(assignment[2]);
-      if (section === "package" && /^(id|name|version|source|revision|checksum|entry)$/.test(key)) {
+      if (
+        section === "package" &&
+        (key === "id" ||
+          key === "name" ||
+          key === "version" ||
+          key === "source" ||
+          key === "revision" ||
+          key === "checksum" ||
+          key === "entry")
+      ) {
         result[key] = value;
       } else if (section === "dependencies" || section === "exports") {
         result[section][key] = value;
       }
     }
-    return result;
-  }).filter((entry) => entry.name && entry.source && entry.entry);
+    if (result.name && result.source && result.entry) {
+      packages.push(result as LockedPackage);
+    }
+  }
+
   return { rootDependencies, packages };
 }
 
-function parseLock(text) {
+export function parseLock(text: string): LockedPackage[] {
   return parseLockDocument(text).packages;
 }
 
-function sectionName(line) {
+function sectionName(line: string): string {
   const match = line.match(/^\s*\[\s*["']?([^\]"']+)["']?\s*\]\s*$/);
   return match ? match[1].trim() : "";
 }
 
-function dependencyPath(manifest, packageName) {
+export function dependencyPath(manifest: string, packageName: string): string {
   let dependencies = false;
   const lines = String(manifest || "").split(/\r?\n/);
   for (let index = 0; index < lines.length; index += 1) {
@@ -107,13 +146,15 @@ function dependencyPath(manifest, packageName) {
       value += ` ${lines[index].trim()}`;
     }
     if (/^["']/.test(value)) return parseScalar(value);
-    const field = value.match(/(?:^|[{,]\s*)["']?(?:路径|path)["']?\s*=\s*((?:"(?:\\.|[^"])*")|(?:'[^']*'))/);
+    const field = value.match(
+      /(?:^|[{,]\s*)["']?(?:路径|path)["']?\s*=\s*((?:"(?:\\.|[^"])*")|(?:'[^']*'))/
+    );
     return field ? parseScalar(field[1]) : "";
   }
   return "";
 }
 
-function packageEntry(manifest) {
+export function packageEntry(manifest: string): string {
   let packageSection = false;
   for (const line of String(manifest || "").split(/\r?\n/)) {
     const section = sectionName(line);
@@ -128,7 +169,7 @@ function packageEntry(manifest) {
   return "";
 }
 
-function packageExport(manifest, exportName) {
+export function packageExport(manifest: string, exportName?: string): string {
   if (!exportName) return packageEntry(manifest);
   let exportSection = false;
   for (const line of String(manifest || "").split(/\r?\n/)) {
@@ -144,15 +185,15 @@ function packageExport(manifest, exportName) {
   return "";
 }
 
-function shortHash(value) {
+export function shortHash(value: string): string {
   return crypto.createHash("sha256").update(value).digest("hex").slice(0, 24);
 }
 
-function cacheRoot() {
+function cacheRoot(): string {
   return process.env.YANXU_CACHE || path.join(process.env.HOME || os.homedir(), ".yanxu", "缓存");
 }
 
-function rootFromLocked(manifestRoot, locked) {
+export function rootFromLocked(manifestRoot: string, locked: Pick<LockedPackage, "name" | "version" | "source">): string {
   if (locked.source.startsWith("path:")) {
     return path.resolve(manifestRoot, locked.source.slice(5));
   }
@@ -162,34 +203,45 @@ function rootFromLocked(manifestRoot, locked) {
   }
   if (locked.source.startsWith("registry:")) {
     const registry = locked.source.slice(9);
+    const version = locked.version || "";
     if (registry.startsWith("file://")) {
-      return path.join(fileURLToPath(registry), locked.name, locked.version);
+      return path.join(fileURLToPath(registry), locked.name, version);
     }
-    if (path.isAbsolute(registry)) return path.join(registry, locked.name, locked.version);
-    return path.join(cacheRoot(), "registry", shortHash(registry), locked.name, locked.version);
+    if (path.isAbsolute(registry)) return path.join(registry, locked.name, version);
+    return path.join(cacheRoot(), "registry", shortHash(registry), locked.name, version);
   }
   return "";
 }
 
-async function resolveFromManifest(manifestPath, packageName, exportName) {
+async function resolveFromManifest(
+  manifestPath: string,
+  packageName: string,
+  exportName: string
+): Promise<string | undefined> {
   const root = path.dirname(manifestPath);
   const manifest = await fs.readFile(manifestPath, "utf8");
   const relative = dependencyPath(manifest, packageName);
   if (!relative) return undefined;
   const resolvedDependencyPath = path.resolve(root, relative);
   const dependencyStat = await fs.stat(resolvedDependencyPath).catch(() => undefined);
-  const dependencyRoot = dependencyStat?.isFile() ? path.dirname(resolvedDependencyPath) : resolvedDependencyPath;
+  const dependencyRoot = dependencyStat?.isFile()
+    ? path.dirname(resolvedDependencyPath)
+    : resolvedDependencyPath;
   const dependencyManifestPath = path.join(dependencyRoot, MANIFEST_NAME);
-  if (!await exists(dependencyManifestPath)) return undefined;
+  if (!(await exists(dependencyManifestPath))) return undefined;
   const dependencyManifest = await fs.readFile(dependencyManifestPath, "utf8");
-  const entry = packageExport(dependencyManifest, exportName || "默认")
-    || (!exportName ? packageEntry(dependencyManifest) : "");
+  const entry =
+    packageExport(dependencyManifest, exportName || "默认") ||
+    (!exportName ? packageEntry(dependencyManifest) : "");
   if (!entry) return undefined;
   const candidate = path.join(dependencyRoot, entry);
-  return await exists(candidate) ? candidate : undefined;
+  return (await exists(candidate)) ? candidate : undefined;
 }
 
-async function resolvePackageImport(currentFsPath, source) {
+export async function resolvePackageImport(
+  currentFsPath: string | undefined,
+  source: string
+): Promise<string | undefined> {
   if (!currentFsPath || !String(source).startsWith("包:")) return undefined;
   const [packageName, ...exportParts] = String(source).slice(2).split("/");
   const exportName = exportParts.join("/");
@@ -208,24 +260,25 @@ async function resolvePackageImport(currentFsPath, source) {
         : undefined;
     if (locked) {
       const resolvedRoot = rootFromLocked(root, locked);
-      const resolvedStat = resolvedRoot && await fs.stat(resolvedRoot).catch(() => undefined);
+      const resolvedStat = resolvedRoot ? await fs.stat(resolvedRoot).catch(() => undefined) : undefined;
       const packageRoot = resolvedStat?.isFile() ? path.dirname(resolvedRoot) : resolvedRoot;
       const entry = exportName ? locked.exports?.[exportName] : locked.exports?.["默认"] || locked.entry;
-      const candidate = packageRoot && entry && path.join(packageRoot, entry);
-      if (candidate && await exists(candidate)) return candidate;
+      const candidate = packageRoot && entry ? path.join(packageRoot, entry) : "";
+      if (candidate && (await exists(candidate))) return candidate;
       return undefined;
     }
   }
   return resolveFromManifest(manifestPath, packageName, exportName);
 }
 
-module.exports = {
-  dependencyPath,
-  packageEntry,
-  packageExport,
-  parseLock,
-  parseLockDocument,
-  resolvePackageImport,
-  rootFromLocked,
-  shortHash,
-};
+export function resolveImportCandidates(currentFsPath: string, source: string): string[] {
+  if (!currentFsPath || !source || source.startsWith("标准:") || source.startsWith("包:")) {
+    return [];
+  }
+  const base = path.resolve(path.dirname(currentFsPath), source);
+  const candidates = [base];
+  if (!base.endsWith(".yx")) {
+    candidates.push(`${base}.yx`, path.join(base, "主.yx"));
+  }
+  return candidates;
+}

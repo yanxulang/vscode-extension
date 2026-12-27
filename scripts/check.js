@@ -5,6 +5,7 @@ const { execFileSync } = require("child_process");
 const root = path.resolve(__dirname, "..");
 const jsonFiles = [
   "package.json",
+  "tsconfig.json",
   "language-configuration.json",
   "syntaxes/yanxu.tmLanguage.json",
   "snippets/yanxu.json",
@@ -57,12 +58,26 @@ for (const binding of manifest.contributes.keybindings ?? []) {
   if (!commands.includes(binding.command)) throw new Error(`快捷键引用了未声明命令：${binding.command}`);
 }
 
-const sourceFiles = fs.readdirSync(root).filter((name) => name.endsWith(".js"));
-if (!sourceFiles.includes("extension.js")) throw new Error("缺少扩展入口");
-const source = sourceFiles.map((name) => fs.readFileSync(path.join(root, name), "utf8")).join("\n");
-for (const file of sourceFiles) {
-  execFileSync(process.execPath, ["--check", path.join(root, file)], { stdio: "inherit" });
+const legacyRootJs = fs.readdirSync(root).filter((name) => name.endsWith(".js"));
+if (legacyRootJs.length > 0) {
+  throw new Error(`根目录仍残留未迁移的旧 JS 源文件：${legacyRootJs.join(", ")}`);
 }
+
+const srcDir = path.join(root, "src");
+const outDir = path.join(root, "out");
+const tsFiles = fs.readdirSync(srcDir).filter((name) => name.endsWith(".ts"));
+if (!tsFiles.includes("extension.ts")) throw new Error("缺少 TypeScript 扩展入口 src/extension.ts");
+for (const forbidden of ["symbol-index.ts", "workspace-indexer.ts"]) {
+  if (tsFiles.includes(forbidden)) {
+    throw new Error(`不应再包含冗余正则索引器：src/${forbidden}`);
+  }
+}
+
+const compiledFiles = fs.readdirSync(outDir).filter((name) => name.endsWith(".js"));
+for (const file of compiledFiles) {
+  execFileSync(process.execPath, ["--check", path.join(outDir, file)], { stdio: "inherit" });
+}
+const source = tsFiles.map((name) => fs.readFileSync(path.join(srcDir, name), "utf8")).join("\n");
 for (const command of commands) {
   if (!source.includes(`registerCommand("${command}"`)) {
     throw new Error(`扩展入口未注册命令：${command}`);
@@ -79,7 +94,6 @@ for (const provider of [
   "registerHoverProvider",
   "registerSignatureHelpProvider",
   "registerDefinitionProvider",
-  "registerWorkspaceSymbolProvider",
   "registerDocumentLinkProvider",
   "registerCodeLensProvider",
   "registerCodeActionsProvider"
@@ -94,18 +108,18 @@ if (!source.includes('registerTextDocumentContentProvider("yanxu-stdlib"')) {
 if (!source.includes('createTestController("yanxu"')) {
   throw new Error("扩展入口未注册规格测试控制器");
 }
-const { DIAGNOSTIC_PATTERNS } = require(path.join(root, "diagnostics.js"));
+const { DIAGNOSTIC_PATTERNS } = require(path.join(outDir, "diagnostics.js"));
 const matchers = Object.fromEntries((manifest.contributes.problemMatchers ?? []).map((matcher) => [matcher.name, matcher]));
 const span = matchers.yanxu?.pattern;
 const deprecation = matchers["yanxu-deprecation"]?.pattern;
 if (!Array.isArray(span) || span[0]?.regexp !== DIAGNOSTIC_PATTERNS.span.message || span[1]?.regexp !== DIAGNOSTIC_PATTERNS.span.location) {
-  throw new Error("言序诊断问题匹配器与 diagnostics.js 不一致");
+  throw new Error("言序诊断问题匹配器与 diagnostics.ts 不一致");
 }
 if (deprecation?.regexp !== DIAGNOSTIC_PATTERNS.deprecation) {
-  throw new Error("言序弃用问题匹配器与 diagnostics.js 不一致");
+  throw new Error("言序弃用问题匹配器与 diagnostics.ts 不一致");
 }
 const taskCommands = new Set(manifest.contributes.taskDefinitions?.find((item) => item.type === "yanxu")?.properties?.command?.enum ?? []);
-const { TASK_COMMANDS } = require(path.join(root, "yanxu-commands.js"));
+const { TASK_COMMANDS } = require(path.join(outDir, "yanxu-commands.js"));
 for (const command of Object.keys(TASK_COMMANDS)) {
   if (!taskCommands.has(command)) throw new Error(`任务定义缺少 ${command}`);
 }
@@ -140,4 +154,4 @@ for (const moduleName of ["进程", "资源", "位运算", "整64", "任务"]) {
     throw new Error(`内置标准库索引缺少 ${moduleName} 模块`);
   }
 }
-console.log("言序 VS Code 扩展结构有效。");
+console.log("言序 VS Code 扩展 2.0（TypeScript + yanxu LSP 收敛架构）结构有效。");

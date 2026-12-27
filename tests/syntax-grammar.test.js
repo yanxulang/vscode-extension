@@ -114,6 +114,41 @@ test("言序语法覆盖真实词法类别和围栏别名", async () => {
     const varLine = lineScopes(4);
     assert.ok(varLine.get("取")?.includes("variable.other.readwrite.yanxu"));
     assert.equal(varLine.get("取")?.includes("keyword.control.import.yanxu"), false);
+
+    // 言序 2.0 语法：枚举、模式匹配、字符串插值、整/浮/只读列、否则若/跳出/继续/终了
+    const v2Fixture = [
+      "枚 结果<甲，乙> 则",
+      "    成（值：甲）；",
+      "终",
+      "法 演示（项：只读列<整>，数额：浮）：文 则",
+      "    定 标：整 为 10 整除 3；",
+      "    若 标 == 3 则",
+      "        言 插「数值={标}」；",
+      "    否则若 标 > 0 则",
+      "        跳出；",
+      "    终",
+      "    归 匹 结果.成（标） 则",
+      "        案 结果.成（值） => 插「ok:{值}」；",
+      "    终；",
+      "终"
+    ].join("\n");
+    const v2Result = highlighter.codeToTokens(v2Fixture, {
+      lang: "yanxu",
+      theme: "github-light",
+      includeExplanation: true,
+    });
+    const v2Scopes = explainedScopes(v2Result.tokens);
+    assert.ok(v2Scopes.get("枚")?.includes("storage.type.enum.yanxu"));
+    assert.ok(v2Scopes.get("只读列")?.includes("support.type.yanxu"));
+    assert.ok(v2Scopes.get("整")?.includes("support.type.yanxu"));
+    assert.ok(v2Scopes.get("浮")?.includes("support.type.yanxu"));
+    assert.ok(v2Scopes.get("整除")?.includes("keyword.operator.yanxu"));
+    assert.ok(v2Scopes.get("否则若")?.includes("keyword.control.yanxu"));
+    assert.ok(v2Scopes.get("跳出")?.includes("keyword.control.yanxu"));
+    assert.ok(v2Scopes.get("匹")?.includes("keyword.control.yanxu"));
+    assert.ok(v2Scopes.get("案")?.includes("keyword.control.yanxu"));
+    assert.ok(v2Scopes.get("=>")?.includes("keyword.operator.yanxu"));
+    assert.ok(v2Scopes.get("插")?.includes("storage.type.string.yanxu"));
   } finally {
     highlighter.dispose();
   }

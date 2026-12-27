@@ -1,8 +1,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { FILE_COMMANDS, TASK_COMMANDS, fileArguments, taskArguments } = require("../yanxu-commands");
+const { FILE_COMMANDS, TASK_COMMANDS, fileArguments, taskArguments } = require("../out/yanxu-commands");
 
-test("文件命令映射到 1.0 CLI", () => {
+test("文件命令映射到 1.0/2.0 CLI", () => {
   assert.deepEqual(fileArguments("yanxu.runFile", "/tmp/示例.yx"), ["/tmp/示例.yx"]);
   assert.deepEqual(fileArguments("yanxu.checkFile", "/tmp/示例.yx"), ["查", "/tmp/示例.yx"]);
   assert.deepEqual(fileArguments("yanxu.runVm", "/tmp/示例.yx"), ["字节", "/tmp/示例.yx"]);
@@ -10,8 +10,9 @@ test("文件命令映射到 1.0 CLI", () => {
   assert.deepEqual(fileArguments("yanxu.migrateFile", "/tmp/示例.yx"), ["迁", "--写", "/tmp/示例.yx"]);
 });
 
-test("工作区测试命令保留目标目录", () => {
+test("工作区命令保留目标目录", () => {
   assert.deepEqual(taskArguments("test", "/workspace/言序"), ["试", "/workspace/言序"]);
+  assert.deepEqual(taskArguments("migrateWorkspace", "/workspace/言序"), ["迁", "--写", "/workspace/言序"]);
   assert.deepEqual(taskArguments("compile", "/workspace/言序"), ["compile", "/workspace/言序"]);
   assert.deepEqual(taskArguments("bundle", "/workspace/言窗"), [
     "compile", "/workspace/言窗", "--release", "--bundle"

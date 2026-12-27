@@ -1,4 +1,12 @@
-const TEMPLATES = Object.freeze([
+export interface FileTemplate {
+  readonly id: string;
+  readonly label: string;
+  readonly description: string;
+  readonly filename: string;
+  readonly body: string;
+}
+
+export const TEMPLATES: readonly FileTemplate[] = Object.freeze([
   Object.freeze({
     id: "script",
     label: "可运行脚本",
@@ -19,6 +27,28 @@ const TEMPLATES = Object.freeze([
     description: "带文档注释的模块入口",
     filename: "模块.yx",
     body: "/// 对外提供的计算。\n公 法 计算（值：数）：数 则\n    归 值；\n终\n"
+  }),
+  Object.freeze({
+    id: "enum-match",
+    label: "枚举与模式匹配（2.0）",
+    description: "代数数据类型（枚）与穷尽模式匹配（匹/案）",
+    filename: "状态.yx",
+    body: [
+      "枚 结果<甲，乙> 则",
+      "    成（值：甲）；",
+      "    败（因：乙）；",
+      "终",
+      "",
+      "法 展示（项：结果<整，文>）：文 则",
+      "    归 匹 项 则",
+      "        案 结果.成（值） => 插「成功：{值}」；",
+      "        案 结果.败（因） => 插「失败：{因}」；",
+      "    终；",
+      "终",
+      "",
+      "言 展示（结果.成（42））；",
+      ""
+    ].join("\n")
   }),
   Object.freeze({
     id: "gui",
@@ -49,8 +79,6 @@ const TEMPLATES = Object.freeze([
   })
 ]);
 
-function templateById(id) {
+export function templateById(id: string): FileTemplate | undefined {
   return TEMPLATES.find((template) => template.id === id);
 }
-
-module.exports = { TEMPLATES, templateById };

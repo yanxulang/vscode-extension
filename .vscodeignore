@@ -1,9 +1,11 @@
 .github/**
 scripts/**
 tests/**
+src/**
+out/**
 node_modules/**
+tsconfig.json
 package-lock.json
-/*.js
 resources/**
 images/icon.svg
 *.vsix

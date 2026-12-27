@@ -6,7 +6,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 
-const { parseVersionReport } = require("../version-report");
+const { parseVersionReport } = require("../out/version-report");
 const { normalizeModules, readLiveCatalog } = require("../scripts/update-standard-library");
 const fallbackStandardLibrary = require("../resources/standard-library.json");
 
@@ -86,7 +86,7 @@ test("真实工具链版本报告与标准库动态快照一致", { skip: skipRe
   });
   const parsed = parseVersionReport(versionOut);
   assert.ok(parsed, "版本报告应可解析");
-  assert.match(parsed.version, /^\d+\.\d+\.\d+$/);
+  assert.match(parsed.version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
 
   const live = readLiveCatalog(YANXU_BIN);
   assert.equal(live.modules.length, 28);
@@ -96,10 +96,10 @@ test("真实工具链版本报告与标准库动态快照一致", { skip: skipRe
     process.env.CI ||
     fs.existsSync(path.join(__dirname, "..", "node_modules", "pinyin-pro"))
   ) {
-    const { SymbolIndex } = require("../symbol-index");
-    const index = new SymbolIndex(fallbackStandardLibrary);
-    index.setStandardLibrary(live);
-    assert.ok(index.workspaceSymbols("shuxue").some((sym) => sym.name === "数学"));
+    const { StandardLibraryCatalog } = require("../out/stdlib-catalog");
+    const catalog = new StandardLibraryCatalog(fallbackStandardLibrary);
+    catalog.load(live);
+    assert.ok(catalog.searchModules("shuxue").some((sym) => sym.name === "数学"));
   }
 });
 
