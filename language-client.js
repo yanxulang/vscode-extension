@@ -5,7 +5,7 @@ const { executablePath, pinyinEnabled } = require("./runtime");
 
 function createLanguageService({ output, symbolIndex }) {
   let client;
-  let clientWatcher;
+  let clientWatchers = [];
   let clientStateSubscription;
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 20);
   status.command = "yanxu.restartLanguageServer";
@@ -36,11 +36,15 @@ function createLanguageService({ output, symbolIndex }) {
     else status.hide();
   }
 
+  function disposeWatchers() {
+    for (const watcher of clientWatchers) watcher.dispose();
+    clientWatchers = [];
+  }
+
   async function stop() {
     clientStateSubscription?.dispose();
     clientStateSubscription = undefined;
-    clientWatcher?.dispose();
-    clientWatcher = undefined;
+    disposeWatchers();
     if (!client) return;
     const current = client;
     client = undefined;
@@ -55,7 +59,11 @@ function createLanguageService({ output, symbolIndex }) {
     }
 
     updateStatus("starting");
-    clientWatcher = vscode.workspace.createFileSystemWatcher("**/*.yx");
+    clientWatchers = [
+      vscode.workspace.createFileSystemWatcher("**/*.yx"),
+      vscode.workspace.createFileSystemWatcher("**/言序.toml"),
+      vscode.workspace.createFileSystemWatcher("**/言序.lock")
+    ];
     const nextClient = new LanguageClient(
       "yanxuLanguageServer",
       "言序语言服务",
@@ -65,7 +73,7 @@ function createLanguageService({ output, symbolIndex }) {
           { scheme: "file", language: "yanxu" },
           { scheme: "untitled", language: "yanxu" }
         ],
-        synchronize: { fileEvents: clientWatcher },
+        synchronize: { fileEvents: clientWatchers },
         outputChannel: output,
         middleware: {
           async provideCompletionItem(document, position, context, token, next) {
@@ -94,8 +102,7 @@ function createLanguageService({ output, symbolIndex }) {
       if (client === nextClient) client = undefined;
       clientStateSubscription?.dispose();
       clientStateSubscription = undefined;
-      clientWatcher?.dispose();
-      clientWatcher = undefined;
+      disposeWatchers();
       output.appendLine(`启动语言服务失败：${error.stack ?? error.message}`);
       updateStatus("failed", error.message);
       if (!notify) return;

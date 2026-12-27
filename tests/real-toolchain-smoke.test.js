@@ -89,7 +89,7 @@ test("真实工具链版本报告与标准库动态快照一致", { skip: skipRe
   assert.match(parsed.version, /^\d+\.\d+\.\d+$/);
 
   const live = readLiveCatalog(YANXU_BIN);
-  assert.equal(live.modules.length, 25);
+  assert.equal(live.modules.length, 28);
   assert.deepEqual(live.modules, normalizeModules(fallbackStandardLibrary));
 
   if (

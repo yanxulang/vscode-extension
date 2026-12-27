@@ -113,7 +113,7 @@ if (!manifest.dependencies?.["pinyin-pro"]) {
   throw new Error("package.json 缺少拼音补全依赖");
 }
 const standardLibrary = JSON.parse(fs.readFileSync(path.join(root, "resources/standard-library.json"), "utf8"));
-if (!Array.isArray(standardLibrary.modules) || standardLibrary.modules.length !== 25) {
+if (!Array.isArray(standardLibrary.modules) || standardLibrary.modules.length !== 28) {
   throw new Error("内置标准库索引不完整");
 }
 const coreVersion = String(standardLibrary.coreVersion || "");
@@ -122,8 +122,8 @@ if (!versionMatch) {
   throw new Error(`内置标准库索引版本号无效：${coreVersion || "未知"}`);
 }
 const [, major, minor, patch] = versionMatch.map(Number);
-if (major < 1 || (major === 1 && minor < 1) || (major === 1 && minor === 1 && patch < 7)) {
-  throw new Error(`内置标准库索引对应 ${coreVersion}，不得低于言序 1.1.7`);
+if (major < 1 || (major === 1 && minor < 5) || (major === 1 && minor === 5 && patch < 0)) {
+  throw new Error(`内置标准库索引对应 ${coreVersion}，不得低于言序 1.5.0`);
 }
 for (const mod of standardLibrary.modules) {
   if (!mod.name || !Array.isArray(mod.members)) {
@@ -135,7 +135,7 @@ for (const mod of standardLibrary.modules) {
     }
   }
 }
-for (const moduleName of ["进程", "资源"]) {
+for (const moduleName of ["进程", "资源", "位运算", "整64", "任务"]) {
   if (!standardLibrary.modules.some(({ name }) => name === moduleName)) {
     throw new Error(`内置标准库索引缺少 ${moduleName} 模块`);
   }
