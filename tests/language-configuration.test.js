@@ -8,14 +8,25 @@ const indentation = Object.fromEntries(
     .map(([name, pattern]) => [name, new RegExp(pattern)])
 );
 
-test("言序块声明增加缩进", () => {
-  for (const line of ["若 条件 则", "公 法 求和（甲：数）则", "异 法 获取（）则", "协 可显示 则", "救 所误 则"]) {
+test("言序块声明增加缩进（含 2.0 枚/匹/否则若/终了）", () => {
+  for (const line of [
+    "若 条件 则",
+    "否则若 另一条件 则",
+    "或若 条件 则",
+    "公 法 求和（甲：数）则",
+    "异 法 获取（）则",
+    "协 可显示 则",
+    "枚 颜色 则",
+    "匹 值 则",
+    "救 所误 则",
+    "终了 则"
+  ]) {
     assert.match(line, indentation.increaseIndentPattern);
   }
 });
 
-test("中间分支和终止符减少缩进", () => {
-  for (const line of ["否则", "救 所误 则", "终"]) {
+test("中间分支和终止符减少缩进（含 2.0 否则若/或若/终了）", () => {
+  for (const line of ["否则若 条件 则", "或若 条件 则", "否则", "救 所误 则", "终了 则", "终"]) {
     assert.match(line, indentation.decreaseIndentPattern);
   }
 });

@@ -19,6 +19,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm run typecheck
       - run: npm run vscode:prepublish
       - run: npm run package
 
@@ -32,6 +33,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm run compile:ts
       - name: 下载并校验官方言序稳定发行二进制
         shell: bash
         env:

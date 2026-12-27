@@ -1,25 +1,43 @@
-const vscode = require("vscode");
-const { LanguageClient, State } = require("vscode-languageclient/node");
-const { enrichCompletionResult } = require("./completion-edit");
-const { executablePath, pinyinEnabled } = require("./runtime");
+import * as vscode from "vscode";
+import { LanguageClient, State } from "vscode-languageclient/node";
+import { enrichCompletionResult } from "./completion-edit";
+import { executablePath, pinyinEnabled } from "./runtime";
 
-function createLanguageService({ output, symbolIndex }) {
-  let client;
-  let clientWatchers = [];
-  let clientStateSubscription;
+export interface LanguageServiceOptions {
+  output: vscode.OutputChannel;
+}
+
+export interface LanguageServiceController {
+  readonly output: vscode.OutputChannel;
+  readonly status: vscode.StatusBarItem;
+  running(): boolean;
+  start(options?: { notify?: boolean }): Promise<void>;
+  stop(): Promise<void>;
+  restart(): Promise<void>;
+  syncVisibility(): void;
+}
+
+type ServerVisualState = "starting" | "running" | "stopped" | "disabled" | "failed";
+
+export function createLanguageService({
+  output
+}: LanguageServiceOptions): LanguageServiceController {
+  let client: LanguageClient | undefined;
+  let clientWatchers: vscode.FileSystemWatcher[] = [];
+  let clientStateSubscription: vscode.Disposable | undefined;
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 20);
   status.command = "yanxu.restartLanguageServer";
 
-  function languageServerEnabled() {
-    return vscode.workspace.getConfiguration("yanxu").get("languageServer.enabled", true);
+  function languageServerEnabled(): boolean {
+    return vscode.workspace.getConfiguration("yanxu").get<boolean>("languageServer.enabled", true);
   }
 
-  function running() {
+  function running(): boolean {
     return client?.state === State.Running;
   }
 
-  function updateStatus(state, detail) {
-    const states = {
+  function updateStatus(state: ServerVisualState, detail?: string): void {
+    const states: Record<ServerVisualState, readonly [string, string, string]> = {
       starting: ["$(sync~spin) 言序", "言序语言服务正在启动", "请稍候"],
       running: ["$(check) 言序", "言序语言服务已连接", "点击可重启"],
       stopped: ["$(debug-disconnect) 言序", "言序语言服务未连接", "点击可重启"],
@@ -31,27 +49,30 @@ function createLanguageService({ output, symbolIndex }) {
     status.tooltip = detail ? `${tooltip}\n${detail}\n${action}` : `${tooltip}\n${action}`;
   }
 
-  function syncVisibility() {
+  function syncVisibility(): void {
     if (vscode.window.activeTextEditor?.document.languageId === "yanxu") status.show();
     else status.hide();
   }
 
-  function disposeWatchers() {
+  function disposeWatchers(): void {
     for (const watcher of clientWatchers) watcher.dispose();
     clientWatchers = [];
   }
 
-  async function stop() {
+  async function stop(): Promise<void> {
     clientStateSubscription?.dispose();
     clientStateSubscription = undefined;
     disposeWatchers();
     if (!client) return;
     const current = client;
     client = undefined;
-    await current.stop().catch((error) => output.appendLine(`停止语言服务失败：${error.message}`));
+    await current.stop().catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      output.appendLine(`停止语言服务失败：${message}`);
+    });
   }
 
-  async function start({ notify = true } = {}) {
+  async function start({ notify = true }: { notify?: boolean } = {}): Promise<void> {
     await stop();
     if (!languageServerEnabled()) {
       updateStatus("disabled");
@@ -78,13 +99,7 @@ function createLanguageService({ output, symbolIndex }) {
         middleware: {
           async provideCompletionItem(document, position, context, token, next) {
             const result = await next(document, position, context, token);
-            return enrichCompletionResult(
-              result,
-              document,
-              position,
-              symbolIndex(),
-              pinyinEnabled()
-            );
+            return enrichCompletionResult(result, pinyinEnabled());
           }
         }
       }
@@ -103,11 +118,13 @@ function createLanguageService({ output, symbolIndex }) {
       clientStateSubscription?.dispose();
       clientStateSubscription = undefined;
       disposeWatchers();
-      output.appendLine(`启动语言服务失败：${error.stack ?? error.message}`);
-      updateStatus("failed", error.message);
+      const message = error instanceof Error ? error.message : String(error);
+      const stack = error instanceof Error ? error.stack : undefined;
+      output.appendLine(`启动语言服务失败：${stack ?? message}`);
+      updateStatus("failed", message);
       if (!notify) return;
       const choice = await vscode.window.showErrorMessage(
-        `无法启动言序语言服务：${error.message}`,
+        `无法启动言序语言服务：${message}`,
         "配置路径",
         "查看日志",
         "停用语言服务"
@@ -117,18 +134,18 @@ function createLanguageService({ output, symbolIndex }) {
       } else if (choice === "查看日志") {
         output.show();
       } else if (choice === "停用语言服务") {
-        vscode.workspace.getConfiguration("yanxu").update("languageServer.enabled", false, vscode.ConfigurationTarget.Global);
+        vscode.workspace
+          .getConfiguration("yanxu")
+          .update("languageServer.enabled", false, vscode.ConfigurationTarget.Global);
       }
     }
   }
 
-  async function restart() {
+  async function restart(): Promise<void> {
     if (!languageServerEnabled()) {
-      await vscode.workspace.getConfiguration("yanxu").update(
-        "languageServer.enabled",
-        true,
-        vscode.ConfigurationTarget.Global
-      );
+      await vscode.workspace
+        .getConfiguration("yanxu")
+        .update("languageServer.enabled", true, vscode.ConfigurationTarget.Global);
       return;
     }
     await start();
@@ -145,5 +162,3 @@ function createLanguageService({ output, symbolIndex }) {
     status
   };
 }
-
-module.exports = { createLanguageService };

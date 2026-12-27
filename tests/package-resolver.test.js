@@ -11,7 +11,7 @@ const {
   parseLockDocument,
   resolvePackageImport,
   shortHash,
-} = require("../package-resolver");
+} = require("../out/package-resolver");
 
 test("解析中英文包清单字段与锁文件", () => {
   const manifest = `[包]\n名 = "应用"\n入口 = "src/主.yx"\n\n[依赖]\n共享工具 = { 路径 = "../共享工具", 版 = "^1" }\n`;

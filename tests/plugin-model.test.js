@@ -1,18 +1,18 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
-const { codeLensesFor, looksLikeTest } = require("../codelens-model");
-const { DIAGNOSTIC_PATTERNS, parseDiagnostics } = require("../diagnostics");
-const { importLinkRanges } = require("../import-links");
+const { codeLensesFor, looksLikeTest } = require("../out/codelens-model");
+const { DIAGNOSTIC_PATTERNS, parseDiagnostics } = require("../out/diagnostics");
+const { importLinkRanges } = require("../out/import-links");
 const {
   compatibilityDirectory,
   findManifestDirectory,
   hasManifest,
   testDirectory
-} = require("../project");
-const { TEMPLATES, templateById } = require("../templates");
-const { matchingCase, parseTestReport } = require("../test-report");
-const { parseVersionReport } = require("../version-report");
+} = require("../out/project");
+const { TEMPLATES, templateById } = require("../out/templates");
+const { matchingCase, parseTestReport } = require("../out/test-report");
+const { parseVersionReport } = require("../out/version-report");
 
 test("诊断解析保留文件、行列和 Windows 路径", () => {
   const diagnostics = parseDiagnostics([

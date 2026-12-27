@@ -1,10 +1,5 @@
-/target/
-*.yx~
-.DS_Store
-.idea/
-.vscode/
-*.vsix
 node_modules/
-npm-debug.log*
-coverage/
 dist/
+out/
+*.vsix
+.DS_Store

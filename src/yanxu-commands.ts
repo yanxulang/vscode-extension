@@ -1,4 +1,45 @@
-const FILE_COMMANDS = Object.freeze({
+export type TaskCommandName =
+  | "run"
+  | "check"
+  | "vm"
+  | "trace"
+  | "test"
+  | "compile"
+  | "bundle"
+  | "migrate"
+  | "migrateWorkspace"
+  | "doc"
+  | "package"
+  | "lock"
+  | "info"
+  | "compat";
+
+export interface FileCommandSpec {
+  readonly task: TaskCommandName;
+  readonly label: string;
+}
+
+export interface TaskCommandSpec {
+  readonly label: string;
+  readonly prefix: readonly string[];
+  readonly suffix?: readonly string[];
+  readonly workspace?: boolean;
+  readonly acceptsProgramArgs?: boolean;
+}
+
+export interface TestTaskOptions {
+  filter?: string;
+  jobs?: number;
+  timeout?: number;
+  json?: boolean;
+}
+
+export interface TaskArgumentOptions {
+  programArgs?: readonly string[];
+  test?: TestTaskOptions;
+}
+
+export const FILE_COMMANDS: Readonly<Record<string, FileCommandSpec>> = Object.freeze({
   "yanxu.runFile": { task: "run", label: "运行当前文卷" },
   "yanxu.checkFile": { task: "check", label: "检查当前文卷" },
   "yanxu.runVm": { task: "vm", label: "使用 VM 运行当前文卷" },
@@ -7,7 +48,7 @@ const FILE_COMMANDS = Object.freeze({
   "yanxu.documentFile": { task: "doc", label: "生成当前文卷 API 文档" }
 });
 
-const TASK_COMMANDS = Object.freeze({
+export const TASK_COMMANDS: Readonly<Record<TaskCommandName, TaskCommandSpec>> = Object.freeze({
   run: { label: "运行文卷", prefix: [], acceptsProgramArgs: true },
   check: { label: "检查文卷", prefix: ["查"] },
   vm: { label: "使用 VM 运行文卷", prefix: ["字节"], acceptsProgramArgs: true },
@@ -21,6 +62,7 @@ const TASK_COMMANDS = Object.freeze({
     workspace: true
   },
   migrate: { label: "迁移文卷", prefix: ["迁", "--写"] },
+  migrateWorkspace: { label: "迁移工作区到 2.0", prefix: ["迁", "--写"], workspace: true },
   doc: { label: "生成 API 文档", prefix: ["文"] },
   package: { label: "按清单运行包", prefix: ["包", "运行"], workspace: true, acceptsProgramArgs: true },
   lock: { label: "生成或验证包锁", prefix: ["包", "锁"], workspace: true },
@@ -28,12 +70,27 @@ const TASK_COMMANDS = Object.freeze({
   compat: { label: "对照解释器与 VM", prefix: ["兼容"], workspace: true }
 });
 
-const TRUSTED_TASKS = new Set([
-  "run", "vm", "trace", "test", "compile", "bundle", "migrate", "doc", "package", "lock", "compat"
+export const TRUSTED_TASKS: ReadonlySet<string> = new Set([
+  "run",
+  "vm",
+  "trace",
+  "test",
+  "compile",
+  "bundle",
+  "migrate",
+  "migrateWorkspace",
+  "doc",
+  "package",
+  "lock",
+  "compat"
 ]);
 
-function taskArguments(command, target, options = {}) {
-  const spec = TASK_COMMANDS[command];
+export function taskArguments(
+  command: string,
+  target: string,
+  options: TaskArgumentOptions = {}
+): string[] {
+  const spec = (TASK_COMMANDS as Record<string, TaskCommandSpec | undefined>)[command];
   if (!spec) throw new Error(`未知言序任务：${command}`);
   const args = [...spec.prefix, target, ...(spec.suffix ?? [])];
   if (spec.acceptsProgramArgs && Array.isArray(options.programArgs) && options.programArgs.length) {
@@ -49,16 +106,12 @@ function taskArguments(command, target, options = {}) {
   return args;
 }
 
-function fileArguments(commandId, file, options = {}) {
+export function fileArguments(
+  commandId: string,
+  file: string,
+  options: TaskArgumentOptions = {}
+): string[] {
   const spec = FILE_COMMANDS[commandId];
   if (!spec) throw new Error(`未知言序命令：${commandId}`);
   return taskArguments(spec.task, file, options);
 }
-
-module.exports = {
-  FILE_COMMANDS,
-  TASK_COMMANDS,
-  TRUSTED_TASKS,
-  fileArguments,
-  taskArguments
-};
